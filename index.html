@@ -47,9 +47,8 @@
         const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
         // --- DAFTAR KITAB ---
-        // Tabel "hadits" menyimpan tiap kitab dua kali: versi Indonesia, lalu versi Inggris.
-        // Versi Indonesia menempati id berurutan mulai firstId sebanyak total baris, jadi
-        // nomor hadits = id - firstId + 1. Perbarui nilai ini jika data diimpor ulang.
+        // Data dibaca dari tabel "hadits_rapi": satu baris per hadits, dengan teks Arab yang sudah
+        // dicocokkan dengan terjemahannya. Kitab menempati id berurutan mulai firstId.
         const BOOK_CATEGORIES = [
           { id: "Shahih Al-Bukhari", aliases: ["bukhari", "bukari"], label: "Shahih Al-Bukhari", firstId: 39630, total: 7563, desc: "Kitab hadits paling shahih." },
           { id: "Shahih Muslim", aliases: ["muslim"], label: "Shahih Muslim", firstId: 47193, total: 7453, desc: "Kitab tershahih kedua." },
@@ -60,7 +59,7 @@
           { id: "Muwatta Malik", aliases: ["malik", "muwatta", "muwatho"], label: "Muwatta Malik", firstId: 35787, total: 1858, desc: "Hadits dan fiqih Madinah." },
           { id: "Musnad Ahmad", aliases: ["ahmad", "ahmed"], label: "Musnad Ahmad", firstId: 8050, total: 26363, desc: "Koleksi hadits terbesar." },
           { id: "Sunan Ad-Darimi", aliases: ["darimi", "ad-darimi"], label: "Sunan Ad-Darimi", firstId: 72479, total: 3367, desc: "Hadits etika dan adab." },
-          { id: "Hadits Qudsi", aliases: ["qudsi", "qudsy"], label: "Hadits Qudsi", firstId: 1, total: 40, desc: "Firman Allah via Nabi. Terjemahan baru tersedia dalam bahasa Inggris." }
+          { id: "Hadits Qudsi", aliases: ["qudsi", "qudsy"], label: "Hadits Qudsi", firstId: 1, total: 40, desc: "Firman Allah via Nabi." }
         ];
 
         // --- SMART SEARCH PARSER ---
@@ -88,24 +87,13 @@
           ["Iman", /\b(iman|beriman)\b/], ["Akhlak", /\bakhlak\b/], ["Ilmu", /\bilmu\b/], ["Nikah", /\b(nikah|menikah)\b/]
         ];
 
-        // Semua baris di database berlabel "shahih", termasuk kitab yang juga memuat hadits
-        // dhaif, jadi label itu tidak ditampilkan. Hanya Bukhari dan Muslim yang diberi derajat.
-        const SHAHIH_BOOKS = ["Shahih Al-Bukhari", "Shahih Muslim"];
+        const shareText = (h) => [
+          h.arab, h.terjemah, `(${h.kitab} No. ${h.no_hadits})`, h.terjemahan_ai && "Terjemahan dibuat dengan bantuan AI."
+        ].filter(Boolean).join("\n\n");
 
-        // Di kitab lain, teks Arab dan terjemahan pada baris yang sama sering berasal dari hadits
-        // yang berbeda karena sistem penomoran sumbernya berbeda. Tambahkan kitab ke daftar ini
-        // setelah datanya diperbaiki.
-        const PAIRED_BOOKS = ["Musnad Ahmad", "Sunan Ad-Darimi", "Hadits Qudsi"];
-        const PAIR_WARNING = "Teks Arab dan terjemahan di kitab ini bisa berasal dari hadits yang berbeda. Jangan dijadikan rujukan sebelum dicek ke sumber lain.";
-
-        const shareText = (h) => `${h.arab}\n\n${h.terjemah}\n\n(${h.kitab} No. ${h.no_hadits})${PAIRED_BOOKS.includes(h.kitab) ? "" : `\n\nCatatan: ${PAIR_WARNING}`}`;
-
-        const PairWarning = () => (
-          <div role="note" className="flex items-start gap-3 mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
-            <AlertCircle className="w-5 h-5 shrink-0" />
-            <p>{PAIR_WARNING}</p>
-          </div>
-        );
+        // Samakan ejaan dengan kolom arab_polos: tanpa harakat dan tanpa variasi alif.
+        const normalizeArabic = (text) => text
+          .replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي');
 
         const enrichHadithData = (data, book) => data.map((item) => {
           const text = (item.terjemah || "").toLowerCase();
@@ -113,12 +101,14 @@
           return {
             id: item.id,
             kitab: book.id,
-            no_hadits: item.id - book.firstId + 1,
-            arab: item.arab?.trim() || "(Teks Arab belum tersedia)",
-            terjemah: item.terjemah?.trim() || "(Terjemahan belum tersedia)",
+            no_hadits: item.nomor,
+            arab: item.arab,
+            terjemah: item.terjemah,
+            bahasa: item.bahasa,
             topik: topik.length ? topik : ["Umum"],
-            perawi_utama: item.perawi_utama && item.perawi_utama !== "Tidak diketahui" ? item.perawi_utama : "Belum tersedia",
-            derajat: SHAHIH_BOOKS.includes(book.id) ? "Shahih" : "Belum diverifikasi"
+            sumber: item.sumber,
+            terjemahan_ai: item.terjemahan_ai,
+            derajat: item.derajat || "Belum diverifikasi"
           };
         });
 
@@ -151,7 +141,7 @@
         };
 
         const KategoriBadge = ({ value }) => (
-          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border ${value === 'Shahih' ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border ${value !== 'Belum diverifikasi' ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
             {value}
           </span>
         );
@@ -192,7 +182,7 @@
             }
 
             try {
-              let query = supabase.from('hadits').select('id,arab,terjemah,perawi_utama');
+              let query = supabase.from('hadits_rapi').select('id,nomor,arab,terjemah,bahasa,derajat,sumber,terjemahan_ai');
 
               if (intent.type === 'number') {
                 // Nomor di luar kitab tidak boleh jatuh ke kitab lain.
@@ -201,8 +191,8 @@
               } else {
                 query = query.gte('id', book.firstId).lte('id', book.firstId + book.total - 1);
                 if (intent.type === 'text') {
-                  const column = /[\u0600-\u06FF]/.test(intent.keyword) ? 'arab' : 'terjemah';
-                  const keyword = intent.keyword.replace(/[%_*\\]/g, ' ').trim();
+                  const column = /[\u0600-\u06FF]/.test(intent.keyword) ? 'arab_polos' : 'terjemah';
+                  const keyword = (column === 'arab_polos' ? normalizeArabic(intent.keyword) : intent.keyword).replace(/[%_*\\]/g, ' ').trim();
                   query = query.ilike(column, `%${keyword}%`);
                 }
               }
@@ -328,8 +318,6 @@
                   </div>
                 )}
 
-                {hadithData.length > 0 && !PAIRED_BOOKS.includes(hadithData[0].kitab) && <PairWarning />}
-
                 {error && !loading && (
                   <div role="alert" className="text-center py-10 mb-6 text-red-700 bg-red-50 rounded-xl border border-red-200">
                     <WifiOff className="w-10 h-10 mx-auto mb-3 opacity-60" />
@@ -364,8 +352,8 @@
                         </div>
                       </div>
                       <div className="p-5 pt-3 flex-grow cursor-pointer">
-                        <p className="text-right font-serif text-xl leading-loose mb-3 text-slate-800 line-clamp-3" dir="rtl">{item.arab}</p>
-                        <p className="text-slate-600 text-sm line-clamp-3 mb-2 leading-relaxed">{item.terjemah}</p>
+                        {item.arab && <p className="text-right font-serif text-xl leading-loose mb-3 text-slate-800 line-clamp-3" dir="rtl">{item.arab}</p>}
+                        <p className="text-slate-600 text-sm line-clamp-3 mb-2 leading-relaxed">{item.terjemah || "Terjemahan Indonesia belum tersedia."}</p>
                       </div>
                       <div className="px-5 py-3 border-t border-slate-100 flex justify-between items-center text-xs text-slate-400 font-medium bg-slate-50/30 group-hover:bg-emerald-50/30 transition-colors">
                         <span>Baca Selengkapnya</span>
@@ -398,16 +386,22 @@
                       <button onClick={() => setIsModalOpen(false)} className="p-2 hover:bg-emerald-600 rounded-full transition text-emerald-100 hover:text-white"><X className="w-6 h-6" /></button>
                     </div>
                     <div className="p-6 overflow-y-auto custom-scrollbar bg-slate-50/50">
-                      {!PAIRED_BOOKS.includes(selectedHadith.kitab) && <PairWarning />}
                       <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100 mb-6">
-                        <p className="text-right font-serif text-3xl leading-[2.2] text-slate-800 mb-8" dir="rtl">{selectedHadith.arab}</p>
+                        {selectedHadith.arab && <p className="text-right font-serif text-3xl leading-[2.2] text-slate-800 mb-8" dir="rtl">{selectedHadith.arab}</p>}
                         <div className="h-px bg-gradient-to-r from-transparent via-emerald-200 to-transparent w-full mb-6 opacity-60"></div>
-                        <p className="text-slate-700 text-lg leading-relaxed font-medium">{selectedHadith.terjemah}</p>
+                        <p className="text-slate-700 text-lg leading-relaxed font-medium">{selectedHadith.terjemah || "Terjemahan Indonesia belum tersedia."}</p>
+                        {(!selectedHadith.arab || selectedHadith.bahasa === 'en' || selectedHadith.terjemahan_ai) && (
+                          <ul className="mt-4 text-sm text-slate-500 space-y-1">
+                            {!selectedHadith.arab && <li>Teks Arab yang sepadan belum tersedia.</li>}
+                            {selectedHadith.bahasa === 'en' && <li>Terjemahan ini masih dalam bahasa Inggris.</li>}
+                            {selectedHadith.terjemahan_ai && <li>Terjemahan dibuat dengan bantuan AI dan belum ditinjau ahli.</li>}
+                          </ul>
+                        )}
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-2">
                         <div className="bg-white p-4 rounded-lg border border-slate-100 shadow-sm">
-                          <h4 className="flex items-center gap-2 font-bold text-slate-400 text-xs uppercase tracking-wider mb-2"><Users className="w-3 h-3" /> Perawi</h4>
-                          <p className="text-slate-800 font-semibold">{selectedHadith.perawi_utama}</p>
+                          <h4 className="flex items-center gap-2 font-bold text-slate-400 text-xs uppercase tracking-wider mb-2"><Users className="w-3 h-3" /> Sumber</h4>
+                          <p className="text-slate-800 font-semibold">{selectedHadith.sumber || selectedHadith.kitab}</p>
                         </div>
                         <div className="bg-white p-4 rounded-lg border border-slate-100 shadow-sm">
                            <h4 className="flex items-center gap-2 font-bold text-slate-400 text-xs uppercase tracking-wider mb-2"><Star className="w-3 h-3" /> Kualitas</h4>

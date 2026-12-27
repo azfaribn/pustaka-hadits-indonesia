@@ -13,16 +13,17 @@
 
 ## ✨ Fitur Unggulan
 
-### 📚 Koleksi Lengkap (Kutubus Sittah + Malik)
-Akses mudah ke 7 kitab hadits utama dengan filter instan:
+### 📚 Koleksi 10 Kitab
+Akses mudah ke 10 kitab hadits dengan filter instan:
 * Shahih Bukhari & Muslim
 * Sunan Abu Dawud, An-Nasa'i, Ibnu Majah
 * Jami' At-Tirmidzi
 * Muwatta Malik
+* Musnad Ahmad, Sunan Ad-Darimi, dan Hadits Qudsi
 
 ### 🔍 Pencarian & Filter Cerdas
 * **Real-time Search:** Cari hadits berdasarkan kata kunci (Indonesia/Arab) langsung ke database server-side.
-* **Smart Enrichment:** Algoritma otomatis yang mendeteksi **Topik** (Shalat, Puasa, Akhlak, dll) dan **Perawi Utama** dari teks hadits jika data di database belum lengkap.
+* **Nomor & Arab:** Cari dengan nomor (contoh: `Bukhari 203`) atau teks Arab tanpa harakat.
 
 ### 🛠️ Utilitas Pengguna
 * **Copy & Share:** Salin teks hadits atau bagikan langsung ke media sosial via Web Share API.
@@ -33,6 +34,15 @@ Akses mudah ke 7 kitab hadits utama dengan filter instan:
 * **Desain Responsif:** Tampilan optimal di Desktop maupun Mobile.
 * **Tipografi Islami:** Menggunakan font *Amiri* untuk teks Arab dan *Inter* untuk terjemahan.
 * **Tema Emerald:** Palet warna hijau yang menyejukkan mata.
+
+---
+
+## 📌 Catatan Data
+
+* Teks Arab di 7 kitab dicocokkan otomatis dengan terjemahannya; pasangan yang meragukan dikosongkan.
+* Terjemahan Hadits Qudsi dibuat dengan bantuan AI dan belum ditinjau ahli.
+* Derajat hanya dicantumkan untuk Bukhari, Muslim, dan Hadits Qudsi yang sumbernya menyebutkan.
+* Skrip pembuat tabel ada di `database/hadits_rapi.sql`.
 
 ---
 
