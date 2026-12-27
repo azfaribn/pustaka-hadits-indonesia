@@ -39,7 +39,7 @@ Akses mudah ke 10 kitab hadits dengan filter instan:
 ## 📌 Catatan Data
 
 * Data ada di `data/<kitab>/<bagian>.json.gz`. Setiap file memuat 250 nomor berurutan: `1.json.gz` untuk nomor 1-250, `2.json.gz` untuk 251-500, dan seterusnya.
-* Kolom: `n` (nomor), `no` (nomor lain; di Shahih Muslim nomor Abdul Baqi), `arab`, `terjemah`, `derajat`, `sumber`, `ket` (keterangan), `ai` (1 jika terjemahannya dibuat AI), dan `tb` (1 jika sebagian terjemahannya dilengkapi AI).
+* Kolom: `n` (nomor), `no` (nomor lain; di Shahih Muslim nomor Abdul Baqi), `arab`, `terjemah`, `derajat`, `sumber`, `ket` (keterangan), dan `ai` (1 jika terjemahannya dibuat atau dilengkapi AI).
 * Untuk mengubah isi: buka dengan `gunzip 1.json.gz`, sunting `1.json`, lalu kompres lagi dengan `gzip -9 1.json`.
 * Penomoran tujuh kitab (Bukhari, Muslim, Abu Dawud, Tirmidzi, Nasa'i, Ibnu Majah, Malik) mengikuti [fawazahmed0/hadith-api](https://github.com/fawazahmed0/hadith-api).
 * Nomor tanpa teks di sumber rujukan: Bukhari 8, Muslim 166, Tirmidzi 1, Nasa'i 56, Malik 21. Aplikasi menampilkan pesan untuk nomor ini.
