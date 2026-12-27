@@ -66,3 +66,10 @@ Ikuti langkah-langkah ini untuk menjalankan proyek di komputer Anda:
 ```bash
 git clone [https://github.com/azfaribn/pustaka-hadits-indonesia.git](https://github.com/azfaribn/pustaka-hadits-indonesia.git)
 cd pustaka-hadits-indonesia
+```
+
+### 2. Jalankan Server Lokal
+Aplikasi membaca file data, jadi harus dibuka lewat server, bukan klik dua kali `index.html`:
+```bash
+npx serve
+```
