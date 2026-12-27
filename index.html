@@ -18,7 +18,7 @@
     }
     </script>
 
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
 
     <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
@@ -35,7 +35,7 @@
     <div id="root"></div>
 
     <script type="text/babel" data-type="module">
-        import React, { useState, useMemo, useEffect } from 'react';
+        import React, { useState, useRef, useEffect } from 'react';
         import ReactDOM from 'react-dom/client';
         import { createClient } from '@supabase/supabase-js';
         import { BookOpen, Search, Info, Tag, Book, Filter, X, ChevronDown, Star, Users, FileText, Loader2, AlertCircle, RefreshCw, Database, ArrowDownCircle, WifiOff, Copy, Check, Heart, Coffee, Wallet, Share2 } from 'lucide-react';
@@ -46,18 +46,21 @@
         
         const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-        // --- DAFTAR KITAB DENGAN TOTAL HADITS ---
+        // --- DAFTAR KITAB ---
+        // Tabel "hadits" menyimpan tiap kitab dua kali: versi Indonesia, lalu versi Inggris.
+        // Versi Indonesia menempati id berurutan mulai firstId sebanyak total baris, jadi
+        // nomor hadits = id - firstId + 1. Perbarui nilai ini jika data diimpor ulang.
         const BOOK_CATEGORIES = [
-          { id: "Shahih Al-Bukhari", queryKey: "Bukhari", aliases: ["bukhari", "bukari"], label: "Shahih Al-Bukhari", total: 7563, desc: "Kitab hadits paling shahih." },
-          { id: "Shahih Muslim", queryKey: "Muslim", aliases: ["muslim"], label: "Shahih Muslim", total: 7453, desc: "Kitab tershahih kedua." },
-          { id: "Sunan Abu Dawud", queryKey: "Dawud", aliases: ["dawud", "daud", "abu dawud"], label: "Sunan Abu Dawud", total: 5274, desc: "Fokus pada hadits hukum." },
-          { id: "Jami' At-Tirmidzi", queryKey: "Tirmid", aliases: ["tirmidzi", "tirmid", "tirmidhi"], label: "Jami' At-Tirmidzi", total: 3956, desc: "Menjelaskan kualitas hadits." }, 
-          { id: "Sunan An-Nasa'i", queryKey: "Nasa", aliases: ["nasai", "nasa", "nasa'i"], label: "Sunan An-Nasa'i", total: 5758, desc: "Syarat perawi ketat." },
-          { id: "Sunan Ibnu Majah", queryKey: "Majah", aliases: ["majah", "ibnu majah", "ibn majah"], label: "Sunan Ibnu Majah", total: 4341, desc: "Hadits pelengkap." },
-          { id: "Muwatta Malik", queryKey: "Malik", aliases: ["malik", "muwatta", "muwatho"], label: "Muwatta Malik", total: 1824, desc: "Hadits dan fiqih Madinah." },
-          { id: "Musnad Ahmad", queryKey: "Ahmad", aliases: ["ahmad", "ahmed"], label: "Musnad Ahmad", total: 26363, desc: "Koleksi hadits terbesar." },
-          { id: "Sunan Ad-Darimi", queryKey: "Darimi", aliases: ["darimi", "ad-darimi"], label: "Sunan Ad-Darimi", total: 3431, desc: "Hadits etika dan adab." },
-          { id: "Hadits Qudsi", queryKey: "Qudsi", aliases: ["qudsi", "qudsy"], label: "Hadits Qudsi", total: 40, desc: "Firman Allah via Nabi." }
+          { id: "Shahih Al-Bukhari", aliases: ["bukhari", "bukari"], label: "Shahih Al-Bukhari", firstId: 39630, total: 7563, desc: "Kitab hadits paling shahih." },
+          { id: "Shahih Muslim", aliases: ["muslim"], label: "Shahih Muslim", firstId: 47193, total: 7453, desc: "Kitab tershahih kedua." },
+          { id: "Sunan Abu Dawud", aliases: ["dawud", "daud", "abu dawud"], label: "Sunan Abu Dawud", firstId: 61929, total: 5274, desc: "Fokus pada hadits hukum." },
+          { id: "Jami' At-Tirmidzi", aliases: ["tirmidzi", "tirmid", "tirmidhi"], label: "Jami' At-Tirmidzi", firstId: 41, total: 3956, desc: "Menjelaskan kualitas hadits." }, 
+          { id: "Sunan An-Nasa'i", aliases: ["nasai", "nasa", "nasa'i"], label: "Sunan An-Nasa'i", firstId: 79252, total: 5758, desc: "Syarat perawi ketat." },
+          { id: "Sunan Ibnu Majah", aliases: ["majah", "ibnu majah", "ibn majah"], label: "Sunan Ibnu Majah", firstId: 90778, total: 4341, desc: "Hadits pelengkap." },
+          { id: "Muwatta Malik", aliases: ["malik", "muwatta", "muwatho"], label: "Muwatta Malik", firstId: 35787, total: 1858, desc: "Hadits dan fiqih Madinah." },
+          { id: "Musnad Ahmad", aliases: ["ahmad", "ahmed"], label: "Musnad Ahmad", firstId: 8050, total: 26363, desc: "Koleksi hadits terbesar." },
+          { id: "Sunan Ad-Darimi", aliases: ["darimi", "ad-darimi"], label: "Sunan Ad-Darimi", firstId: 72479, total: 3367, desc: "Hadits etika dan adab." },
+          { id: "Hadits Qudsi", aliases: ["qudsi", "qudsy"], label: "Hadits Qudsi", firstId: 1, total: 40, desc: "Firman Allah via Nabi. Terjemahan baru tersedia dalam bahasa Inggris." }
         ];
 
         // --- SMART SEARCH PARSER ---
@@ -67,72 +70,57 @@
 
             for (const book of BOOK_CATEGORIES) {
                 for (const alias of book.aliases) {
-                    const regex = new RegExp(`(?:hr|hadits)?\\s*${alias}\\s*(?:no|nomor|:|#)?\\s*(\\d+)`, 'i');
+                    const regex = new RegExp(`^(?:(?:hr\\.?|hadits|shahih|sunan|jami'?|musnad|muwatta'?|imam|abu|ibnu|ibn|al|at|an|ad)[\\s-]+)*${alias}\\s*(?:no\\.?|nomor|:|#)?\\s*(\\d+)$`);
                     const match = cleanText.match(regex);
-                    if (match) {
-                        return { 
-                            type: 'specific_book_number', 
-                            bookId: book.id, 
-                            queryKey: book.queryKey,
-                            number: match[1] 
-                        };
-                    }
+                    if (match) return { type: 'number', book, number: Number(match[1]) };
                 }
             }
 
             if (/^\d+$/.test(cleanText)) {
-                return { type: 'number_only', number: cleanText };
+                return { type: 'number', number: Number(cleanText) };
             }
 
             return { type: 'text', keyword: cleanText };
         };
 
-        const enrichHadithData = (data) => {
-          return data.map((item, index) => {
-            let newItem = { ...item };
-            newItem.no_hadits = item.nomor || (index + 1).toString();
-            
-            if (!newItem.arab) newItem.arab = "(Teks Arab belum tersedia)";
-            if (!newItem.terjemah) newItem.terjemah = "(Terjemahan belum tersedia)";
+        const TOPICS = [
+          ["Shalat", /\b(sholat|shalat|salat)\b/], ["Puasa", /\b(puasa|berpuasa)\b/], ["Zakat", /\b(zakat|sedekah)\b/],
+          ["Iman", /\b(iman|beriman)\b/], ["Akhlak", /\bakhlak\b/], ["Ilmu", /\bilmu\b/], ["Nikah", /\b(nikah|menikah)\b/]
+        ];
 
-            const textToCheck = (newItem.terjemah || "").toLowerCase();
+        // Semua baris di database berlabel "shahih", termasuk kitab yang juga memuat hadits
+        // dhaif, jadi label itu tidak ditampilkan. Hanya Bukhari dan Muslim yang diberi derajat.
+        const SHAHIH_BOOKS = ["Shahih Al-Bukhari", "Shahih Muslim"];
 
-            if (newItem.kitab) {
-                const k = newItem.kitab.toLowerCase();
-                if (k.includes("bukhari")) newItem.kitab = "Shahih Al-Bukhari";
-                else if (k.includes("muslim")) newItem.kitab = "Shahih Muslim";
-                else if (k.includes("dawud")) newItem.kitab = "Sunan Abu Dawud";
-                else if (k.includes("tirmid")) newItem.kitab = "Jami' At-Tirmidzi";
-                else if (k.includes("nasa")) newItem.kitab = "Sunan An-Nasa'i";
-                else if (k.includes("majah")) newItem.kitab = "Sunan Ibnu Majah";
-                else if (k.includes("malik") || k.includes("muwatta")) newItem.kitab = "Muwatta Malik";
-                else if (k.includes("ahmad") || k.includes("ahmed")) newItem.kitab = "Musnad Ahmad";
-                else if (k.includes("darimi")) newItem.kitab = "Sunan Ad-Darimi";
-                else if (k.includes("qudsi")) newItem.kitab = "Hadits Qudsi";
-            }
+        // Di kitab lain, teks Arab dan terjemahan pada baris yang sama sering berasal dari hadits
+        // yang berbeda karena sistem penomoran sumbernya berbeda. Tambahkan kitab ke daftar ini
+        // setelah datanya diperbaiki.
+        const PAIRED_BOOKS = ["Musnad Ahmad", "Sunan Ad-Darimi", "Hadits Qudsi"];
+        const PAIR_WARNING = "Teks Arab dan terjemahan di kitab ini bisa berasal dari hadits yang berbeda. Jangan dijadikan rujukan sebelum dicek ke sumber lain.";
 
-            if (!newItem.topik || newItem.topik.length === 0) {
-              const detectedTopics = [];
-              if (textToCheck.includes("sholat") || textToCheck.includes("shalat")) detectedTopics.push("Shalat");
-              if (textToCheck.includes("puasa")) detectedTopics.push("Puasa");
-              if (textToCheck.includes("zakat") || textToCheck.includes("sedekah")) detectedTopics.push("Zakat");
-              if (textToCheck.includes("iman")) detectedTopics.push("Iman");
-              if (textToCheck.includes("akhlak")) detectedTopics.push("Akhlak");
-              if (textToCheck.includes("ilmu")) detectedTopics.push("Ilmu");
-              if (textToCheck.includes("nikah")) detectedTopics.push("Nikah");
-              if (detectedTopics.length === 0) detectedTopics.push("Umum");
-              newItem.topik = detectedTopics;
-            }
+        const shareText = (h) => `${h.arab}\n\n${h.terjemah}\n\n(${h.kitab} No. ${h.no_hadits})${PAIRED_BOOKS.includes(h.kitab) ? "" : `\n\nCatatan: ${PAIR_WARNING}`}`;
 
-            if (!newItem.perawi_utama) {
-              const perawiMatch = textToCheck.match(/^dari\s+([a-zA-Z\s']+)/i);
-              newItem.perawi_utama = perawiMatch ? perawiMatch[1] : "Sahabat Nabi";
-            }
-            if (!newItem.derajat) newItem.derajat = { kategori: "shahih" };
+        const PairWarning = () => (
+          <div role="note" className="flex items-start gap-3 mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
+            <AlertCircle className="w-5 h-5 shrink-0" />
+            <p>{PAIR_WARNING}</p>
+          </div>
+        );
 
-            return newItem;
-          });
-        };
+        const enrichHadithData = (data, book) => data.map((item) => {
+          const text = (item.terjemah || "").toLowerCase();
+          const topik = TOPICS.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
+          return {
+            id: item.id,
+            kitab: book.id,
+            no_hadits: item.id - book.firstId + 1,
+            arab: item.arab?.trim() || "(Teks Arab belum tersedia)",
+            terjemah: item.terjemah?.trim() || "(Terjemahan belum tersedia)",
+            topik: topik.length ? topik : ["Umum"],
+            perawi_utama: item.perawi_utama && item.perawi_utama !== "Tidak diketahui" ? item.perawi_utama : "Belum tersedia",
+            derajat: SHAHIH_BOOKS.includes(book.id) ? "Shahih" : "Belum diverifikasi"
+          };
+        });
 
         const CopyButton = ({ textToCopy }) => {
           const [copied, setCopied] = useState(false);
@@ -163,21 +151,21 @@
         };
 
         const KategoriBadge = ({ value }) => (
-          <span className="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
-            {value || 'Hadits'}
+          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border ${value === 'Shahih' ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+            {value}
           </span>
         );
 
         const App = () => {
           const [hadithData, setHadithData] = useState([]);
-          const [loading, setLoading] = useState(false);
+          const [loading, setLoading] = useState(true);
           const [error, setError] = useState(null);
           
           const [selectedBook, setSelectedBook] = useState(BOOK_CATEGORIES[0].id);
           const [searchQuery, setSearchQuery] = useState("");
           const [page, setPage] = useState(0);
           const [hasMore, setHasMore] = useState(true);
-          const [dbStatus, setDbStatus] = useState("");
+          const latestRequest = useRef(0);
           const [forcedBookLabel, setForcedBookLabel] = useState(null);
 
           const [selectedHadith, setSelectedHadith] = useState(null);
@@ -187,70 +175,54 @@
           const ITEMS_PER_PAGE = 20;
 
           const fetchHadits = async (isLoadMore = false) => {
-            if (!isLoadMore) {
-              setLoading(true);
-              setPage(0);
-              setForcedBookLabel(null);
-            }
+            // Abaikan jawaban lama jika pengguna sudah berpindah kitab atau mengubah pencarian.
+            const requestId = ++latestRequest.current;
+            const isStale = () => requestId !== latestRequest.current;
+
+            const intent = parseSmartSearch(searchQuery);
+            const book = intent.book || BOOK_CATEGORIES.find(b => b.id === selectedBook);
+            const currentPage = isLoadMore ? page + 1 : 0;
+
+            setLoading(true);
             setError(null);
+            if (!isLoadMore) {
+              setHadithData([]);
+              setHasMore(false);
+              setForcedBookLabel(intent.book ? `Hasil: ${book.id} #${intent.number}` : null);
+            }
 
             try {
-              const currentPage = isLoadMore ? page + 1 : 0;
-              const offset = currentPage * ITEMS_PER_PAGE;
-              
-              const searchIntent = parseSmartSearch(searchQuery);
-              let query = supabase.from('hadits').select('*', { count: 'exact' });
+              let query = supabase.from('hadits').select('id,arab,terjemah,perawi_utama');
 
-              // 1. KASUS: Pencarian Spesifik
-              if (searchIntent.type === 'specific_book_number') {
-                  query = query.ilike('kitab', `%${searchIntent.queryKey}%`);
-                  query = query.eq('nomor', searchIntent.number);
-                  if (!isLoadMore) setForcedBookLabel(`Hasil: ${searchIntent.bookId} #${searchIntent.number}`);
-              } 
-              // 2. KASUS: Hanya Angka
-              else if (searchIntent.type === 'number_only') {
-                  const bookConfig = BOOK_CATEGORIES.find(b => b.id === selectedBook);
-                  const keyword = bookConfig ? bookConfig.queryKey : "Bukhari";
-                  query = query.ilike('kitab', `%${keyword}%`);
-                  query = query.eq('nomor', searchIntent.number);
-              } 
-              // 3. KASUS: Normal (Teks / Tab Aktif)
-              else {
-                  const bookConfig = BOOK_CATEGORIES.find(b => b.id === selectedBook);
-                  const keyword = bookConfig ? bookConfig.queryKey : "Bukhari";
-                  
-                  query = query.ilike('kitab', `%${keyword}%`);
-                  
-                  if (searchIntent.type === 'text') {
-                      const q = searchIntent.keyword;
-                      query = query.or(`terjemah.ilike.%${q}%,arab.ilike.%${q}%`);
-                  }
+              if (intent.type === 'number') {
+                // Nomor di luar kitab tidak boleh jatuh ke kitab lain.
+                const valid = intent.number >= 1 && intent.number <= book.total;
+                query = query.eq('id', valid ? book.firstId + intent.number - 1 : -1);
+              } else {
+                query = query.gte('id', book.firstId).lte('id', book.firstId + book.total - 1);
+                if (intent.type === 'text') {
+                  const column = /[\u0600-\u06FF]/.test(intent.keyword) ? 'arab' : 'terjemah';
+                  const keyword = intent.keyword.replace(/[%_*\\]/g, ' ').trim();
+                  query = query.ilike(column, `%${keyword}%`);
+                }
               }
 
-              // Sorting & Paging
-              query = query.range(offset, offset + ITEMS_PER_PAGE - 1).order('id', { ascending: true });
-
-              const { data, error, count } = await query;
-              
+              // Ambil satu baris ekstra untuk tahu apakah masih ada halaman berikutnya.
+              const offset = currentPage * ITEMS_PER_PAGE;
+              const { data, error } = await query.order('id', { ascending: true }).range(offset, offset + ITEMS_PER_PAGE);
+              if (isStale()) return;
               if (error) throw error;
 
-              if (data) {
-                const enriched = enrichHadithData(data);
-                
-                if (isLoadMore) {
-                  setHadithData(prev => [...prev, ...enriched]);
-                  setPage(currentPage);
-                } else {
-                  setHadithData(enriched);
-                  setDbStatus(enriched.length > 0 ? "" : `Data tidak ditemukan di database (${count || 0} hasil).`);
-                }
-                setHasMore(data.length === ITEMS_PER_PAGE);
-              }
+              const enriched = enrichHadithData(data.slice(0, ITEMS_PER_PAGE), book);
+              setHadithData(prev => isLoadMore ? [...prev, ...enriched] : enriched);
+              setPage(currentPage);
+              setHasMore(data.length > ITEMS_PER_PAGE);
             } catch (err) {
+              if (isStale()) return;
               console.error("Fetch error:", err);
-              setError("Gagal memuat data.");
+              setError("Gagal memuat data. Periksa koneksi Anda atau coba lagi sebentar lagi.");
             } finally {
-              setLoading(false);
+              if (!isStale()) setLoading(false);
             }
           };
 
@@ -338,14 +310,14 @@
                         <span>{forcedBookLabel ? "Menampilkan hasil pencarian spesifik." : currentBookInfo?.desc}</span>
                         {!forcedBookLabel && currentBookInfo?.total && (
                             <span className="bg-slate-100 px-2 py-0.5 rounded text-slate-600 font-medium border border-slate-200">
-                                Total: {currentBookInfo.total.toLocaleString()} Hadits
+                                Total: {currentBookInfo.total.toLocaleString('id-ID')} Hadits
                             </span>
                         )}
                       </div>
                     </div>
                   </div>
                   <div className="text-xs text-slate-400 font-medium">
-                    {loading ? "Memproses..." : `Ditemukan ${hadithData.length} hadits`}
+                    {loading ? "Memproses..." : error ? "" : `Menampilkan ${hadithData.length} hadits`}
                   </div>
                 </div>
 
@@ -356,27 +328,39 @@
                   </div>
                 )}
 
-                {!loading && hadithData.length === 0 && (
+                {hadithData.length > 0 && !PAIRED_BOOKS.includes(hadithData[0].kitab) && <PairWarning />}
+
+                {error && !loading && (
+                  <div role="alert" className="text-center py-10 mb-6 text-red-700 bg-red-50 rounded-xl border border-red-200">
+                    <WifiOff className="w-10 h-10 mx-auto mb-3 opacity-60" />
+                    <p className="px-4">{error}</p>
+                    <button onClick={() => fetchHadits(hadithData.length > 0)} className="mt-4 flex items-center gap-2 px-4 py-2 bg-white text-red-700 border border-red-200 rounded-lg hover:bg-red-100 text-sm font-medium transition mx-auto">
+                      <RefreshCw className="w-3 h-3" /> Coba Lagi
+                    </button>
+                  </div>
+                )}
+
+                {!loading && !error && hadithData.length === 0 && (
                   <div className="text-center py-20 text-slate-400 bg-white rounded-xl border border-dashed border-slate-300">
                     <Database className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                    <p>{dbStatus || "Tidak ada hadits ditemukan."}</p>
-                    <button onClick={() => { setSearchQuery(""); fetchHadits(false); }} className="mt-4 flex items-center gap-2 px-4 py-2 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100 text-sm font-medium transition mx-auto">
+                    <p>Tidak ada hadits ditemukan.</p>
+                    <button onClick={() => setSearchQuery("")} className="mt-4 flex items-center gap-2 px-4 py-2 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100 text-sm font-medium transition mx-auto">
                       <RefreshCw className="w-3 h-3" /> Reset
                     </button>
                   </div>
                 )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {hadithData.map((item, idx) => (
-                    <div key={`${item.id}-${idx}`} className="bg-white rounded-xl shadow-sm hover:shadow-md transition-all border border-slate-100 overflow-hidden flex flex-col group relative" onClick={() => openModal(item)}>
+                  {hadithData.map((item) => (
+                    <div key={item.id} className="bg-white rounded-xl shadow-sm hover:shadow-md transition-all border border-slate-100 overflow-hidden flex flex-col group relative" onClick={() => openModal(item)}>
                       <div className="px-4 pt-4 pb-2 flex justify-between items-start bg-slate-50/50 border-b border-slate-100">
                         <div className="flex items-center gap-2">
                           <span className="bg-emerald-600 text-white text-[11px] font-bold px-2 py-0.5 rounded shadow-sm">#{item.no_hadits}</span>
                           <span className="text-[11px] font-medium text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded truncate max-w-[120px]">{item.topik && item.topik[0] ? item.topik[0] : "Umum"}</span>
                         </div>
                         <div className="flex gap-1 z-10">
-                           <CopyButton textToCopy={`${item.arab}\n\n${item.terjemah}\n(${item.kitab} No. ${item.no_hadits})`} />
-                           <ShareButton title={`Hadits ${item.kitab} No. ${item.no_hadits}`} text={`${item.arab}\n\n${item.terjemah}\n(${item.kitab} No. ${item.no_hadits})`} />
+                           <CopyButton textToCopy={shareText(item)} />
+                           <ShareButton title={`Hadits ${item.kitab} No. ${item.no_hadits}`} text={shareText(item)} />
                         </div>
                       </div>
                       <div className="p-5 pt-3 flex-grow cursor-pointer">
@@ -391,7 +375,7 @@
                   ))}
                 </div>
 
-                {hasMore && hadithData.length > 0 && !loading && (
+                {hasMore && hadithData.length > 0 && !loading && !error && (
                   <div className="flex justify-center mt-10 mb-8">
                     <button onClick={handleLoadMore} className="flex items-center gap-2 px-8 py-3 bg-white border border-slate-200 text-slate-600 rounded-full hover:bg-emerald-50 hover:border-emerald-200 hover:text-emerald-700 transition shadow-sm font-medium">
                       <ArrowDownCircle className="w-4 h-4" /> Muat Lebih Banyak
@@ -414,6 +398,7 @@
                       <button onClick={() => setIsModalOpen(false)} className="p-2 hover:bg-emerald-600 rounded-full transition text-emerald-100 hover:text-white"><X className="w-6 h-6" /></button>
                     </div>
                     <div className="p-6 overflow-y-auto custom-scrollbar bg-slate-50/50">
+                      {!PAIRED_BOOKS.includes(selectedHadith.kitab) && <PairWarning />}
                       <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100 mb-6">
                         <p className="text-right font-serif text-3xl leading-[2.2] text-slate-800 mb-8" dir="rtl">{selectedHadith.arab}</p>
                         <div className="h-px bg-gradient-to-r from-transparent via-emerald-200 to-transparent w-full mb-6 opacity-60"></div>
@@ -426,14 +411,14 @@
                         </div>
                         <div className="bg-white p-4 rounded-lg border border-slate-100 shadow-sm">
                            <h4 className="flex items-center gap-2 font-bold text-slate-400 text-xs uppercase tracking-wider mb-2"><Star className="w-3 h-3" /> Kualitas</h4>
-                           <KategoriBadge value={selectedHadith.derajat?.kategori} />
+                           <KategoriBadge value={selectedHadith.derajat} />
                         </div>
                       </div>
                     </div>
                     <div className="p-4 border-t border-slate-200 bg-white flex justify-between items-center shrink-0">
                        <div className="flex gap-2">
-                         <CopyButton textToCopy={`${selectedHadith.arab}\n\n${selectedHadith.terjemah}\n\n(HR. ${selectedHadith.kitab} No. ${selectedHadith.no_hadits})`} className="border border-slate-200 hover:border-emerald-500 hover:text-emerald-600" />
-                         <ShareButton title={`Hadits ${selectedHadith.kitab}`} text={`${selectedHadith.arab}\n\n${selectedHadith.terjemah}`} className="border border-slate-200 hover:border-blue-500 hover:text-blue-600" />
+                         <CopyButton textToCopy={shareText(selectedHadith)} className="border border-slate-200 hover:border-emerald-500 hover:text-emerald-600" />
+                         <ShareButton title={`Hadits ${selectedHadith.kitab}`} text={shareText(selectedHadith)} className="border border-slate-200 hover:border-blue-500 hover:text-blue-600" />
                        </div>
                        <button onClick={() => setIsModalOpen(false)} className="px-6 py-2 bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200 font-medium transition text-sm">Tutup</button>
                     </div>
