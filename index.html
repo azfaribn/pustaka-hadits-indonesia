@@ -41,15 +41,16 @@
         // --- DAFTAR KITAB ---
         // Data dibaca dari file data/<folder>/<bagian>.json.gz di repo ini. Setiap bagian berisi
         // 250 hadits berurutan, jadi hadits nomor 1-250 ada di 1.json.gz, 251-500 di 2.json.gz, dst.
+        // "total" adalah nomor terakhir, "count" jumlah hadits jika ada nomor yang kosong di sumber data.
         const PART_SIZE = 250;
         const BOOK_CATEGORIES = [
-          { id: "Shahih Al-Bukhari", aliases: ["bukhari", "bukari"], label: "Shahih Al-Bukhari", folder: "bukhari", total: 7563, desc: "Kitab hadits paling shahih." },
-          { id: "Shahih Muslim", aliases: ["muslim"], label: "Shahih Muslim", folder: "muslim", total: 7453, desc: "Kitab tershahih kedua." },
+          { id: "Shahih Al-Bukhari", aliases: ["bukhari", "bukari"], label: "Shahih Al-Bukhari", folder: "bukhari", total: 7563, count: 7555, desc: "Kitab hadits paling shahih." },
+          { id: "Shahih Muslim", aliases: ["muslim"], label: "Shahih Muslim", folder: "muslim", total: 7563, count: 7397, desc: "Kitab tershahih kedua." },
           { id: "Sunan Abu Dawud", aliases: ["dawud", "daud", "abu dawud"], label: "Sunan Abu Dawud", folder: "abu-dawud", total: 5274, desc: "Fokus pada hadits hukum." },
-          { id: "Jami' At-Tirmidzi", aliases: ["tirmidzi", "tirmid", "tirmidhi"], label: "Jami' At-Tirmidzi", folder: "tirmidzi", total: 3956, desc: "Menjelaskan kualitas hadits." }, 
-          { id: "Sunan An-Nasa'i", aliases: ["nasai", "nasa", "nasa'i"], label: "Sunan An-Nasa'i", folder: "nasai", total: 5758, desc: "Syarat perawi ketat." },
+          { id: "Jami' At-Tirmidzi", aliases: ["tirmidzi", "tirmid", "tirmidhi"], label: "Jami' At-Tirmidzi", folder: "tirmidzi", total: 3956, count: 3955, desc: "Menjelaskan kualitas hadits." }, 
+          { id: "Sunan An-Nasa'i", aliases: ["nasai", "nasa", "nasa'i"], label: "Sunan An-Nasa'i", folder: "nasai", total: 5758, count: 5702, desc: "Syarat perawi ketat." },
           { id: "Sunan Ibnu Majah", aliases: ["majah", "ibnu majah", "ibn majah"], label: "Sunan Ibnu Majah", folder: "ibnu-majah", total: 4341, desc: "Hadits pelengkap." },
-          { id: "Muwatta Malik", aliases: ["malik", "muwatta", "muwatho"], label: "Muwatta Malik", folder: "malik", total: 1858, desc: "Hadits dan fiqih Madinah." },
+          { id: "Muwatta Malik", aliases: ["malik", "muwatta", "muwatho"], label: "Muwatta Malik", folder: "malik", total: 1858, count: 1837, desc: "Hadits dan fiqih Madinah." },
           { id: "Musnad Ahmad", aliases: ["ahmad", "ahmed"], label: "Musnad Ahmad", folder: "ahmad", total: 26363, desc: "Koleksi hadits terbesar." },
           { id: "Sunan Ad-Darimi", aliases: ["darimi", "ad-darimi"], label: "Sunan Ad-Darimi", folder: "darimi", total: 3367, desc: "Hadits etika dan adab." },
           { id: "Hadits Qudsi", aliases: ["qudsi", "qudsy"], label: "Hadits Qudsi", folder: "qudsi", total: 40, desc: "Firman Allah via Nabi." }
@@ -81,7 +82,7 @@
         ];
 
         const shareText = (h) => [
-          h.arab, h.terjemah, `(${h.kitab} No. ${h.no_hadits})`, h.terjemahan_ai && "Terjemahan dibuat dengan bantuan AI."
+          h.arab, h.terjemah, `(${h.kitab} No. ${h.no_hadits}${h.no_lain ? `, Abdul Baqi ${h.no_lain}` : ""})`, h.terjemahan_ai && "Terjemahan dibuat dengan bantuan AI."
         ].filter(Boolean).join("\n\n");
 
         // Abaikan harakat dan variasi alif saat mencari teks Arab.
@@ -95,6 +96,8 @@
             id: `${book.folder}-${item.n}`,
             kitab: book.id,
             no_hadits: item.n,
+            no_lain: item.no, // nomor Abdul Baqi, hanya di Shahih Muslim
+            keterangan: item.ket,
             arab: item.arab,
             terjemah: item.terjemah,
             topik: topik.length ? topik : ["Umum"],
@@ -213,6 +216,7 @@
           const [selectedBook, setSelectedBook] = useState(BOOK_CATEGORIES[0].id);
           const [searchQuery, setSearchQuery] = useState("");
           const [nextNumber, setNextNumber] = useState(null);
+          const [emptyMessage, setEmptyMessage] = useState("");
           const latestRequest = useRef(0);
           const [forcedBookLabel, setForcedBookLabel] = useState(null);
 
@@ -254,6 +258,9 @@
               const found = result.items.map((item) => toHadith(item, book));
               setHadithData(prev => isLoadMore ? [...prev, ...found] : found);
               setNextNumber(result.next);
+              setEmptyMessage(intent.type !== 'number' ? "Tidak ada hadits ditemukan."
+                : intent.number >= 1 && intent.number <= book.total ? `Nomor ${intent.number} di ${book.id} kosong di sumber data.`
+                : `${book.id} hanya sampai nomor ${book.total}.`);
             } catch (err) {
               if (isStale()) return;
               console.error("Fetch error:", err);
@@ -347,7 +354,7 @@
                         <span>{forcedBookLabel ? "Menampilkan hasil pencarian spesifik." : currentBookInfo?.desc}</span>
                         {!forcedBookLabel && currentBookInfo?.total && (
                             <span className="bg-slate-100 px-2 py-0.5 rounded text-slate-600 font-medium border border-slate-200">
-                                Total: {currentBookInfo.total.toLocaleString('id-ID')} Hadits
+                                Total: {(currentBookInfo.count || currentBookInfo.total).toLocaleString('id-ID')} Hadits
                             </span>
                         )}
                       </div>
@@ -378,7 +385,7 @@
                 {!loading && !error && hadithData.length === 0 && (
                   <div className="text-center py-20 text-slate-400 bg-white rounded-xl border border-dashed border-slate-300">
                     <Database className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                    <p>Tidak ada hadits ditemukan.</p>
+                    <p>{emptyMessage}</p>
                     <button onClick={() => setSearchQuery("")} className="mt-4 flex items-center gap-2 px-4 py-2 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100 text-sm font-medium transition mx-auto">
                       <RefreshCw className="w-3 h-3" /> Reset
                     </button>
@@ -427,6 +434,7 @@
                         <h2 className="text-lg font-bold flex items-center gap-2"><Book className="w-5 h-5 text-emerald-200" /> {selectedHadith.kitab}</h2>
                         <div className="flex items-center gap-2 mt-1">
                           <span className="bg-emerald-800/50 text-emerald-100 px-2 py-0.5 rounded text-xs font-mono">No. {selectedHadith.no_hadits}</span>
+                          {selectedHadith.no_lain && <span className="bg-emerald-800/50 text-emerald-100 px-2 py-0.5 rounded text-xs font-mono">Abdul Baqi {selectedHadith.no_lain}</span>}
                           <span className="text-emerald-100 text-xs">• {selectedHadith.topik ? selectedHadith.topik.join(", ") : "Umum"}</span>
                         </div>
                       </div>
@@ -434,12 +442,13 @@
                     </div>
                     <div className="p-6 overflow-y-auto custom-scrollbar bg-slate-50/50">
                       <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100 mb-6">
-                        {selectedHadith.arab && <p className="text-right font-serif text-3xl leading-[2.2] text-slate-800 mb-8" dir="rtl">{selectedHadith.arab}</p>}
+                        {selectedHadith.arab && <p className="text-right font-serif text-3xl leading-[2.2] text-slate-800 mb-8 whitespace-pre-line" dir="rtl">{selectedHadith.arab}</p>}
                         <div className="h-px bg-gradient-to-r from-transparent via-emerald-200 to-transparent w-full mb-6 opacity-60"></div>
-                        <p className="text-slate-700 text-lg leading-relaxed font-medium">{selectedHadith.terjemah || "Terjemahan Indonesia belum tersedia."}</p>
-                        {(!selectedHadith.arab || selectedHadith.terjemahan_ai) && (
+                        <p className="text-slate-700 text-lg leading-relaxed font-medium whitespace-pre-line">{selectedHadith.terjemah || "Terjemahan Indonesia belum tersedia."}</p>
+                        {(!selectedHadith.arab || selectedHadith.keterangan || selectedHadith.terjemahan_ai) && (
                           <ul className="mt-4 text-sm text-slate-500 space-y-1">
                             {!selectedHadith.arab && <li>Teks Arab yang sepadan belum tersedia.</li>}
+                            {selectedHadith.keterangan && <li>{selectedHadith.keterangan}</li>}
                             {selectedHadith.terjemahan_ai && <li>Terjemahan dibuat dengan bantuan AI dan belum ditinjau ahli.</li>}
                           </ul>
                         )}
